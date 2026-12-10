@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vibely - Register</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="navbar" id="navbar"></header>
+
+  <main class="container auth-wrap">
+    <div class="auth-card">
+      <h1>Join Vibely</h1>
+      <p class="auth-sub">Create your account in less than a minute.</p>
+
+      <div class="form-error" id="error"></div>
+
+      <form id="registerForm" novalidate>
+        <div class="field">
+          <label for="name">Full name</label>
+          <input type="text" id="name" placeholder="Your name" autocomplete="name" />
+        </div>
+        <div class="field">
+          <label for="username">Username</label>
+          <input type="text" id="username" placeholder="3-20 letters, numbers or _" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" id="email" placeholder="you@example.com" autocomplete="email" />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" placeholder="At least 6 characters" autocomplete="new-password" />
+        </div>
+        <div class="field">
+          <label for="confirm">Confirm password</label>
+          <input type="password" id="confirm" placeholder="Repeat your password" autocomplete="new-password" />
+        </div>
+        <button class="btn btn-block" id="submitBtn" type="submit">Create account</button>
+      </form>
+
+      <p class="auth-switch">Already have an account? <a href="/login.html">Login</a></p>
+    </div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    if (Auth.token) location.href = '/';
+
+    const form = document.getElementById('registerForm');
+    const errorBox = document.getElementById('error');
+    const btn = document.getElementById('submitBtn');
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.classList.add('show');
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorBox.classList.remove('show');
+
+      const name = document.getElementById('name').value.trim();
+      const username = document.getElementById('username').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const confirm = document.getElementById('confirm').value;
+
+      if (!name || !username || !email || !password) return showError('Please fill in all fields');
+      if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) return showError('Username must be 3-20 letters, numbers or underscore');
+      if (password.length < 6) return showError('Password must be at least 6 characters');
+      if (password !== confirm) return showError('Passwords do not match');
+
+      btn.disabled = true;
+      btn.textContent = 'Creating account...';
+
+      try {
+        const data = await api('/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({ name, username, email, password }),
+        });
+        Auth.save(data);
+        toast('Account created successfully');
+        setTimeout(() => (location.href = '/'), 700);
+      } catch (err) {
+        showError(err.message);
+        btn.disabled = false;
+        btn.textContent = 'Create account';
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vibely - Profile</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/feed.css" />
+  <style>
+    .cover {
+      height: 130px;
+      border-radius: 18px 18px 0 0;
+      background: linear-gradient(120deg, #6366f1 0%, #ec4899 55%, #f97316 100%);
+    }
+    .profile-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: 0 10px 30px rgba(99, 102, 241, 0.12);
+      margin-bottom: 20px;
+    }
+    .profile-body { padding: 0 24px 22px; }
+    .profile-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      margin-top: -46px;
+      flex-wrap: wrap;
+    }
+    .profile-top .avatar { border: 5px solid #fff; }
+    .profile-name { font-size: 1.6rem; font-weight: 800; margin-top: 10px; }
+    .profile-user { color: var(--muted); }
+    .profile-bio { margin-top: 10px; white-space: pre-wrap; }
+    .profile-joined { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+
+    .stats { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+    .stat {
+      flex: 1;
+      min-width: 90px;
+      text-align: center;
+      padding: 10px 8px;
+      border-radius: 12px;
+      background: #f5f3ff;
+      border: 2px solid transparent;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .stat:nth-child(1) { background: #e0e7ff; }
+    .stat:nth-child(2) { background: #fce7f3; }
+    .stat:nth-child(3) { background: #ccfbf1; }
+    .stat:hover { transform: translateY(-2px); }
+    .stat.active { border-color: var(--primary); }
+    .stat b { display: block; font-size: 1.3rem; }
+    .stat span { color: var(--muted); font-size: 0.82rem; font-weight: 600; }
+
+    .edit-box { margin-top: 18px; padding-top: 18px; border-top: 1px dashed var(--border); }
+    .edit-box[hidden] { display: none; }
+    .edit-actions { display: flex; gap: 10px; }
+    .people-list .person { border-bottom: 1px solid var(--border); }
+    .people-list .person:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <header class="navbar" id="navbar"></header>
+
+  <main class="container">
+    <div id="profileRoot"><p class="empty">Loading...</p></div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/posts.js"></script>
+  <script>
+    if (Auth.require()) {
+      const me = Auth.user;
+      const username = (new URLSearchParams(location.search).get('u') || me.username).toLowerCase();
+      const root = document.getElementById('profileRoot');
+      let profile = null;
+      let tab = 'posts';
+
+      async function loadProfile() {
+        try {
+          profile = await api('/users/' + encodeURIComponent(username));
+          document.title = profile.name + ' (@' + profile.username + ') - Vibely';
+          renderHeader();
+          loadTab();
+        } catch (err) {
+          root.innerHTML = `<div class="box feed-empty">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      function renderHeader() {
+        const joined = new Date(profile.created_at.replace(' ', 'T') + 'Z')
+          .toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+
+        const action = profile.is_me
+          ? '<button class="btn btn-outline" id="editBtn" type="button">Edit Profile</button>'
+          : `<button class="btn ${profile.is_following ? 'btn-outline' : ''}" id="followBtn" type="button">${profile.is_following ? 'Following' : 'Follow'}</button>`;
+
+        root.innerHTML = `
+          <section class="profile-card">
+            <div class="cover"></div>
+            <div class="profile-body">
+              <div class="profile-top">
+                ${avatar(profile, 92)}
+                ${action}
+              </div>
+              <div class="profile-name">${escapeHtml(profile.name)}</div>
+              <div class="profile-user">@${escapeHtml(profile.username)}</div>
+              ${profile.bio ? `<p class="profile-bio">${escapeHtml(profile.bio)}</p>` : ''}
+              <div class="profile-joined">Joined ${escapeHtml(joined)}</div>
+
+              <div class="stats">
+                <button class="stat ${tab === 'posts' ? 'active' : ''}" data-tab="posts" type="button"><b>${profile.post_count}</b><span>Posts</span></button>
+                <button class="stat ${tab === 'followers' ? 'active' : ''}" data-tab="followers" type="button"><b id="followerCount">${profile.follower_count}</b><span>Followers</span></button>
+                <button class="stat ${tab === 'following' ? 'active' : ''}" data-tab="following" type="button"><b>${profile.following_count}</b><span>Following</span></button>
+              </div>
+
+              <div class="edit-box" id="editBox" hidden>
+                <div class="field">
+                  <label for="editName">Name</label>
+                  <input type="text" id="editName" maxlength="50" value="${escapeHtml(profile.name)}" />
+                </div>
+                <div class="field">
+                  <label for="editBio">Bio</label>
+                  <textarea id="editBio" maxlength="160" rows="3" placeholder="Tell people about yourself">${escapeHtml(profile.bio)}</textarea>
+                </div>
+                <div class="edit-actions">
+                  <button class="btn" id="saveBtn" type="button">Save</button>
+                  <button class="btn btn-outline" id="cancelBtn" type="button">Cancel</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div id="tabContent"></div>`;
+
+        bindHeader();
+      }
+
+      function bindHeader() {
+        document.querySelectorAll('.stat').forEach((s) => {
+          s.addEventListener('click', () => {
+            tab = s.dataset.tab;
+            document.querySelectorAll('.stat').forEach((x) => x.classList.toggle('active', x === s));
+            loadTab();
+          });
+        });
+
+        const followBtn = document.getElementById('followBtn');
+        if (followBtn) {
+          followBtn.addEventListener('click', async () => {
+            followBtn.disabled = true;
+            try {
+              const r = await api('/users/' + encodeURIComponent(profile.username) + '/follow', { method: 'POST' });
+              profile.is_following = r.following;
+              followBtn.textContent = r.following ? 'Following' : 'Follow';
+              followBtn.classList.toggle('btn-outline', r.following);
+              document.getElementById('followerCount').textContent = r.follower_count;
+              if (tab === 'followers') loadTab();
+            } catch (err) {
+              toast(err.message, true);
+            } finally {
+              followBtn.disabled = false;
+            }
+          });
+        }
+
+        const editBtn = document.getElementById('editBtn');
+        if (editBtn) {
+          const box = document.getElementById('editBox');
+          editBtn.addEventListener('click', () => { box.hidden = !box.hidden; });
+          document.getElementById('cancelBtn').addEventListener('click', () => { box.hidden = true; });
+
+          document.getElementById('saveBtn').addEventListener('click', async (e) => {
+            const name = document.getElementById('editName').value.trim();
+            const bio = document.getElementById('editBio').value.trim();
+            if (!name) return toast('Name cannot be empty', true);
+
+            e.currentTarget.disabled = true;
+            try {
+              const updated = await api('/users/me', { method: 'PUT', body: JSON.stringify({ name, bio }) });
+              Auth.updateUser({ ...Auth.user, name: updated.name, bio: updated.bio });
+              toast('Profile updated');
+              loadProfile();
+            } catch (err) {
+              toast(err.message, true);
+              e.currentTarget.disabled = false;
+            }
+          });
+        }
+      }
+
+      async function loadTab() {
+        const area = document.getElementById('tabContent');
+        area.innerHTML = '<p class="feed-empty">Loading...</p>';
+
+        try {
+          if (tab === 'posts') {
+            const posts = await api('/posts?limit=50&user=' + encodeURIComponent(profile.username));
+            area.innerHTML = posts.length
+              ? '<div class="feed" id="profileFeed">' + posts.map(postHtml).join('') + '</div>'
+              : '<div class="box feed-empty">No posts yet.</div>';
+            const feed = document.getElementById('profileFeed');
+            if (feed) bindPosts(feed);
+          } else {
+            const users = await api('/users/' + encodeURIComponent(profile.username) + '/' + tab);
+            const html = users.map(personHtml).join('');
+            area.innerHTML = users.length
+              ? '<div class="box people-list" id="peopleList">' + html + '</div>'
+              : `<div class="box feed-empty">${tab === 'followers' ? 'No followers yet.' : 'Not following anyone yet.'}</div>`;
+
+            const list = document.getElementById('peopleList');
+            if (list) {
+              // Apne aap ko follow karne ka button nahi dikhana
+              list.querySelectorAll('[data-follow]').forEach((b) => {
+                if (b.dataset.follow === me.username) b.remove();
+              });
+              bindFollow(list);
+            }
+          }
+        } catch (err) {
+          area.innerHTML = `<div class="box feed-empty">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      loadProfile();
+    }
+  </script>
+</body>
+</html>
