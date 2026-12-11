@@ -1,9 +1,21 @@
 const Database = require('better-sqlite3');
 const path = require('path');
+const os = require('os');
 
-const db = new Database(path.join(__dirname, 'social.db'));
+// Pehle project folder me database banane ki koshish, na ban sake to temp folder me
+function openDatabase() {
+  const preferred = process.env.DB_PATH || path.join(__dirname, 'social.db');
+  try {
+    return new Database(preferred);
+  } catch (err) {
+    const fallback = path.join(os.tmpdir(), 'social.db');
+    console.log('Cannot write to ' + preferred + ', using ' + fallback);
+    return new Database(fallback);
+  }
+}
+
+const db = openDatabase();
 db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
